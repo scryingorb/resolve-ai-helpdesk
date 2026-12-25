@@ -99,6 +99,58 @@ test("ticket workflow and shared articles survive errors and a database reconnec
     assert.equal(invalid.status, 400);
     assert.equal(await prisma.knowledgeArticle.findUnique({ where: { id: "must-not-import" } }), null);
   });
+  await t.test("categorization, claiming and reply outcomes are committed together", async () => {
+    const created = (await request("/api/tickets", "POST", {
+      requester: "Sam Patel", title: "Meeting display", description: "The second screen is blank."
+    })).body;
+    const path = "/api/tickets/" + created.id;
+    const route = await request(path, "PATCH", { author: "Casey", category: "Software" });
+    assert.equal(route.body.category, "Software");
+    assert.equal(route.body.activities.at(-1).type, "category");
+    assert.equal((await request(path,"PATCH",{category:"bad",priority:"Critical"})).status,400);
+    const note = { author: "Casey", type: "note", body: "See the team log." };
+    assert.equal((await request(path + "/comments", "POST", { ...note, nextStatus:"Resolved" })).status,400);
+    const stored = (await request(path + "/comments","POST",note)).body;
+    assert.equal(stored.status, "New");
+    assert.equal(stored.assignedTo, "");
+    const reply = {author:"Casey", type:"reply", body:"Could you check the input?", takeOwnership:true};
+    assert.equal((await request(path+"/comments","POST",{...reply, nextStatus:"bad"})).status,400);
+    const waiting = (await request(path+"/comments","POST",{ ...reply, nextStatus:"Waiting" })).body;
+    assert.equal(waiting.status, "Waiting");
+    assert.equal(waiting.assignedTo, "Casey");
+    assert.deepEqual(waiting.activities.map(a=>a.type),["created","category","note","reply","assignment","status"]);
+    const done = (await request(path+"/comments","POST",{ ...reply,author:"Robin",nextStatus:"Resolved" })).body;
+    assert.ok(done.resolvedAt);
+    assert.equal(done.assignedTo,"Casey");
+    assert.equal((await request(path+"/comments","POST",reply)).status,409);
+    assert.equal((await request(path)).body.activities.length,done.activities.length);
+    const second = (await request("/api/tickets","POST",{requester:"Lee Park",title:"Need support",description:"My account is locked."})).body;
+    const updated = await request("/api/tickets/"+second.id+"/comments","POST", {author:"Sam",body:"I can help."});
+    assert.equal(updated.body.status,"In Progress");
+    assert.equal(updated.body.assignedTo,"");
+  });
+  await t.test("editing keeps a guide's ID and votes and each browser can reverse its own vote once", async () => {
+    const path="/api/articles/"+articleId;
+    const update={title:"Updated team playbook",summary:"Updated instructions for this request.",category:"Hardware",steps:["Check the dock."]};
+    assert.equal((await request(path,"PATCH",{...update,steps:[]})).status,400);
+    const saved = (await request(path,"PATCH",update)).body;
+    assert.equal(saved.id,articleId);
+    assert.equal(saved.helpfulCount,1);
+    assert.deepEqual(saved.steps,update.steps);
+    const vote=async(reader,helpful)=>{
+      const response=await fetch(base+path+"/helpful",{method:"PUT",headers:{"Content-Type":"application/json","X-Resolve-Reader":reader},body:JSON.stringify({helpful})});
+      assert.equal(response.status,200);
+      return response.json();
+    };
+    const reader="reader-example-0001";
+    assert.equal((await vote(reader,true)).helpfulCount,2);
+    assert.equal((await vote(reader,true)).helpfulCount,2);
+    assert.equal((await vote("reader-example-0002",false)).helpfulCount,2);
+    const view=await (await fetch(base+"/api/articles",{headers:{"X-Resolve-Reader":reader}})).json();
+    assert.equal(view.find(a=>a.id===articleId).voted,true);
+    assert.equal((await vote(reader,false)).helpfulCount,1);
+    assert.equal((await vote(reader,false)).helpfulCount,1);
+  });
   await t.test("retains ticket conversations and shared articles after reconnecting", async () => {
     await prisma.$disconnect();
     const connected = new PrismaClient({ datasourceUrl: url });

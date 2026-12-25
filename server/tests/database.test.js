@@ -61,9 +61,12 @@ test("fresh setup works, and repeating it preserves edits and deleted starter ar
   const prisma = await database(t);
   await initializeDatabase(prisma);
   await seedDatabase(prisma);
-  assert.equal(await prisma.ticket.count(), 3);
-  assert.equal(await prisma.knowledgeArticle.count(), 4);
-  const ticket = await prisma.ticket.findFirst();
+  assert.equal(await prisma.ticket.count(), 16);
+  assert.equal(await prisma.knowledgeArticle.count(), 6);
+  const ticket = await prisma.ticket.findUniqueOrThrow({ where: { id: 1048 } });
+  assert.equal(ticket.requester, "Maya Chen");
+  assert.equal(await prisma.ticket.count({ where: { status: { not: "Resolved" } } }), 12);
+  assert.equal(await prisma.ticketActivity.count({ where: { type: "note" } }), 1);
   await prisma.ticket.update({ where: { id: ticket.id }, data: { assignedTo: "Real technician", status: "Waiting" } });
   await prisma.knowledgeArticle.delete({ where: { id: "kb-vpn" } });
   await initializeDatabase(prisma);
@@ -72,5 +75,5 @@ test("fresh setup works, and repeating it preserves edits and deleted starter ar
   assert.equal(preserved.assignedTo, "Real technician");
   assert.equal(preserved.status, "Waiting");
   assert.equal(await prisma.knowledgeArticle.findUnique({ where: { id: "kb-vpn" } }), null);
-  assert.equal(await prisma.ticket.count(), 3);
+  assert.equal(await prisma.ticket.count(), 16);
 });

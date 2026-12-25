@@ -1,140 +1,152 @@
-import { useEffect, useMemo, useState } from "react";
-import { api } from "./api";
+import {useState,useRef} from "react"
+import {api} from "./api"
+import {Avatar,Button,Category,IB,Icon,Menu,Option,Priority,Status,Time,useDesk} from "./UI"
+import {categories,priorities,statuses,wasRead} from "./workspace"
+import {playbook} from "./directory"
+import Modal, {Foot} from "./Modal"
+import {Guide} from "./Guides"
+import Composer,{useComposer} from "./Composer"
 
-const statuses = ["New", "In Progress", "Waiting", "Resolved"];
-const priorities = ["Low", "Medium", "High", "Critical"];
-
-function relativeTime(value) {
-  const minutes = Math.max(0, Math.floor((Date.now() - new Date(value).getTime()) / 60000));
-  if (minutes < 1) return "Just now";
-  if (minutes < 60) return `${minutes}m ago`;
-  if (minutes < 1440) return `${Math.floor(minutes / 60)}h ago`;
-  return `${Math.floor(minutes / 1440)}d ago`;
-}
-const statusClass = (status) => status.toLowerCase().replaceAll(" ", "-");
-
-function TicketDetail({ ticket, analystName, onUpdated, onNotice }) {
-  const [draft, setDraft] = useState({ status: ticket.status, priority: ticket.priority, assignedTo: ticket.assignedTo });
-  const [tab, setTab] = useState("conversation");
-  const [comment, setComment] = useState("");
-  const [commentType, setCommentType] = useState("reply");
-  const [busy, setBusy] = useState("");
-  const [error, setError] = useState("");
-  useEffect(() => {
-    setDraft({ status: ticket.status, priority: ticket.priority, assignedTo: ticket.assignedTo });
-  }, [ticket.status, ticket.priority, ticket.assignedTo]);
-  const dirty = draft.status !== ticket.status || draft.priority !== ticket.priority || draft.assignedTo !== ticket.assignedTo;
-
-  async function mutate(path, method, body, message, operation) {
-    setBusy(operation); setError("");
-    try {
-      const updated = await api(path, { method, body: { ...body, author: analystName } });
-      onUpdated(updated); onNotice(message);
-      return true;
-    } catch (caught) { setError(caught.message); return false; }
-    finally { setBusy(""); }
-  }
-  function changeStatus(status) {
-    return mutate(`/api/tickets/${ticket.id}`, "PATCH", { status }, `Ticket #${ticket.id} moved to ${status}.`, "status");
-  }
-  async function saveDetails(event) {
-    event.preventDefault();
-    await mutate(`/api/tickets/${ticket.id}`, "PATCH", draft, "Ticket details saved.", "details");
-  }
-  async function postComment(event) {
-    event.preventDefault();
-    if (!comment.trim()) return;
-    if (await mutate(`/api/tickets/${ticket.id}/comments`, "POST", { body: comment, type: commentType }, commentType === "note" ? "Team note saved." : "Reply saved.", "comment")) setComment("");
-  }
-  const activities = ticket.activities || [];
-  const entries = tab === "conversation" ? activities.filter((event) => ["reply", "note"].includes(event.type)) : activities;
-
-  return <>
-    <div className="detail-heading"><div><span className="ticket-id">TICKET #{String(ticket.id).padStart(4, "0")}</span><h2>{ticket.title}</h2><p>Submitted by {ticket.requester} · {relativeTime(ticket.createdAt)}</p></div><span className={`status-badge ${statusClass(ticket.status)}`}>{ticket.status}</span></div>
-    <div className="detail-body">
-      {error && <div className="form-error" role="alert">{error}</div>}
-      <form className="ticket-properties" onSubmit={saveDetails}>
-        <div className="property-grid">
-          <label>Status<select aria-label="Ticket status" value={draft.status} disabled={Boolean(busy)} onChange={(event) => setDraft({ ...draft, status: event.target.value })}>{statuses.map((status) => <option key={status}>{status}</option>)}</select></label>
-          <label>Priority<select aria-label="Ticket priority" value={draft.priority} disabled={Boolean(busy)} onChange={(event) => setDraft({ ...draft, priority: event.target.value })}>{priorities.map((priority) => <option key={priority}>{priority}</option>)}</select></label>
-        </div>
-        <label>Assigned technician<input maxLength="80" value={draft.assignedTo} disabled={Boolean(busy)} onChange={(event) => setDraft({ ...draft, assignedTo: event.target.value })} placeholder="Unassigned" /></label>
-        <div className="property-actions"><button type="button" className="text-button" disabled={Boolean(busy)} onClick={() => setDraft({ ...draft, assignedTo: analystName })}>Assign to me</button><button className="secondary-button small-button" disabled={Boolean(busy) || !dirty}>{busy === "details" ? "Saving…" : "Save details"}</button></div>
-      </form>
-      <section><span className="eyebrow">REQUEST</span><p className="description preserve-lines">{ticket.description}</p></section>
-      <section className="triage-box">
-        <div className="triage-title"><div><span className="spark">✦</span><span><strong>Resolve triage</strong><small>{ticket.triageSource === "openai" ? "Analyzed with OpenAI" : "Local fallback analysis"}</small></span></div><button disabled={Boolean(busy)} onClick={() => mutate(`/api/tickets/${ticket.id}/retriage`, "POST", {}, "Triage refreshed.", "triage")}>{busy === "triage" ? "Analyzing…" : "Run again"}</button></div>
-        <div className="triage-grid"><div><span>CATEGORY</span><strong>{ticket.category}</strong></div><div><span>PRIORITY</span><strong className={`priority-text ${ticket.priority.toLowerCase()}`}>{ticket.priority}</strong></div><div><span>CONFIDENCE</span><strong>{Math.round(ticket.aiConfidence * 100)}%</strong></div></div>
-        <div className="recommendation"><span>RECOMMENDED NEXT ACTION</span><p>{ticket.suggestedAction || "Review the request and collect any missing details."}</p></div>
-      </section>
-      <section><span className="eyebrow">TRIAGE SUMMARY</span><p className="description">{ticket.summary}</p></section>
-      <section className="ticket-discussion">
-        <div className="discussion-tabs" role="tablist" aria-label="Ticket activity">
-          <button role="tab" aria-selected={tab === "conversation"} onClick={() => setTab("conversation")}>Conversation</button>
-          <button role="tab" aria-selected={tab === "history"} onClick={() => setTab("history")}>Activity history</button>
-        </div>
-        <div className="activity-feed" role="tabpanel" aria-label={tab === "history" ? "Activity history" : "Conversation"}>
-          {!entries.length && <p className="discussion-empty">No replies yet. Add an update below.</p>}
-          {entries.map((entry) => <article key={entry.id} className={`activity-entry ${entry.type}`}>
-            <div><strong>{entry.author}</strong><span>{entry.type === "note" ? "Team note" : entry.type === "reply" ? "Reply" : "Update"}</span><time title={new Date(entry.createdAt).toLocaleString()}>{relativeTime(entry.createdAt)}</time></div>
-            <p className="preserve-lines">{entry.body}</p>
-          </article>)}
-        </div>
-        <form className="comment-form" onSubmit={postComment}>
-          <label>Update type<select value={commentType} disabled={Boolean(busy)} onChange={(event) => setCommentType(event.target.value)}><option value="reply">Reply</option><option value="note">Team note</option></select></label>
-          <label>{commentType === "note" ? "Team note" : "Reply"}<textarea required maxLength="5000" rows="3" value={comment} disabled={Boolean(busy)} onChange={(event) => setComment(event.target.value)} placeholder={commentType === "note" ? "Record your investigation or handoff details…" : "Add a progress update or a follow-up question…"} /></label>
-          <div className="comment-actions"><small>Saved to this support workspace.</small><button className="primary-button small-button" disabled={Boolean(busy) || !comment.trim()}>{busy === "comment" ? "Saving…" : commentType === "note" ? "Add note" : "Add reply"}</button></div>
-        </form>
-      </section>
-    </div>
-    <div className="detail-actions">
-      {ticket.status === "Resolved" ? <button className="secondary-button" disabled={Boolean(busy)} onClick={() => changeStatus("New")}>Reopen ticket</button> : <>
-        {["New", "Waiting"].includes(ticket.status) && <button className="secondary-button" disabled={Boolean(busy)} onClick={() => changeStatus("In Progress")}>{ticket.status === "Waiting" ? "Resume work" : "Start work"}</button>}
-        {ticket.status !== "Waiting" && <button className="secondary-button" disabled={Boolean(busy)} onClick={() => changeStatus("Waiting")}>Waiting on requester</button>}
-        <button className="primary-button" disabled={Boolean(busy)} onClick={() => changeStatus("Resolved")}>✓ Mark resolved</button>
-      </>}
-    </div>
-  </>;
+function Assign({change}){
+ const {ticket}=useDesk()
+ return <Modal title="Assign technician" small><form onSubmit={e=>{e.preventDefault();change("assignedTo",e.target.elements.technician.value.trim())}}>
+ <label>Technician name<input name="technician" required pattern=".*\S.*" maxLength="80" defaultValue={ticket.assignedTo}/></label>
+ <Foot label="Assign"/></form></Modal>
 }
 
-export default function TicketWorkspace({ tickets, selectedId, onSelect, loading, onRefresh, search, setSearch, statusFilter, setStatusFilter, settings, onUpdated, onNotice }) {
-  const [queueFilter, setQueueFilter] = useState("all");
-  const visible = useMemo(() => tickets.filter((ticket) => {
-    const text = `${ticket.id} ${ticket.title} ${ticket.requester} ${ticket.category} ${ticket.description} ${ticket.assignedTo}`.toLowerCase();
-    return text.includes(search.trim().toLowerCase()) && (statusFilter === "All" || ticket.status === statusFilter)
-      && (queueFilter !== "mine" || ticket.assignedTo === settings.analystName)
-      && (queueFilter !== "unassigned" || !ticket.assignedTo);
-  }), [tickets, search, statusFilter, queueFilter, settings.analystName]);
-  // The detail panel and its mutations always use a ticket visible in the current queue.
-  const activeTicket = visible.find((ticket) => ticket.id === selectedId) || visible[0];
-  const active = tickets.filter((ticket) => ticket.status !== "Resolved");
-  const urgent = active.filter((ticket) => ["High", "Critical"].includes(ticket.priority)).length;
-  const stats = [
-    ["ACTIVE TICKETS", active.length, "Requests in the queue"],
-    ["HIGH PRIORITY", urgent, "Needs attention"],
-    ["WAITING", active.filter((ticket) => ticket.status === "Waiting").length, "Awaiting a response"],
-    ["UNASSIGNED", active.filter((ticket) => !ticket.assignedTo).length, "Ready for an owner"],
-  ];
-  return <>
-    <section className="stats-grid">{stats.map(([label, value, subtitle]) => <article key={label}><span>{label}</span><strong>{value}</strong><small>{subtitle}</small></article>)}</section>
-    {settings.highPriorityAlerts && urgent > 0 && <div className="priority-alert"><span>{urgent} high-priority {urgent === 1 ? "request needs" : "requests need"} attention.</span><button className="text-button" onClick={() => { setSearch(""); setStatusFilter("All"); setQueueFilter("all"); const ticket = active.find((item) => ["High", "Critical"].includes(item.priority)); onSelect(ticket.id); }}>View request</button></div>}
-    <section className="workspace">
-      <div className="queue-panel">
-        <div className="panel-heading"><div><span className="eyebrow">INBOX · {visible.length} TICKETS</span><h2>Ticket queue</h2></div><button className="icon-button" aria-label="Refresh tickets" disabled={loading} onClick={onRefresh}>↻</button></div>
-        <div className="queue-tabs">{[["all", "All tickets"], ["mine", "Assigned to me"], ["unassigned", "Unassigned"]].map(([id, label]) => <button key={id} aria-pressed={queueFilter === id} onClick={() => setQueueFilter(id)}>{label}</button>)}</div>
-        <div className="filters"><input aria-label="Search tickets" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search tickets…" /><select aria-label="Filter by status" value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)}><option>All</option>{statuses.map((status) => <option key={status}>{status}</option>)}</select></div>
-        <div className="ticket-list">
-          {loading && <div className="empty-state" role="status">Loading tickets…</div>}
-          {!loading && !visible.length && <div className="empty-state">No tickets match this view.</div>}
-          {visible.map((ticket) => <button key={ticket.id} className={`ticket-card ${activeTicket?.id === ticket.id ? "selected" : ""}`} onClick={() => onSelect(ticket.id)}>
-            <div className="ticket-topline"><span className="ticket-id">#{String(ticket.id).padStart(4, "0")}</span><span className={`priority ${ticket.priority.toLowerCase()}`}>{ticket.priority}</span></div>
-            <strong>{ticket.title}</strong><p>{ticket.summary || ticket.description}</p>
-            <div className="ticket-meta"><span>{ticket.category}</span><span>{relativeTime(ticket.createdAt)}</span></div>
-            <div className="ticket-owner"><span className={`status-badge ${statusClass(ticket.status)}`}>{ticket.status}</span><span>{ticket.assignedTo || "Unassigned"}</span></div>
-          </button>)}
-        </div>
-      </div>
-      <div className="detail-panel">{activeTicket ? <TicketDetail key={activeTicket.id} ticket={activeTicket} analystName={settings.analystName} onUpdated={onUpdated} onNotice={onNotice} /> : <div className="empty-detail"><h2>No matching ticket</h2><p>Choose another filter or create a new request.</p></div>}</div>
-    </section>
-  </>;
+function Controls({change}){
+ const {ticket,profile,team,show}=useDesk()
+ const fields=[
+  ["status","status","Status",statuses,s=><Status value={s}/>],
+  ["priority","priority","Priority",priorities,s=><Priority value={s}/>],
+  ["cat","category","Category",categories,s=><Category value={s}/>],
+  ["owner","assignedTo","Assignee",["",...team],(s,compact)=>s?<Avatar name={s} size={compact?19:22}/>:<Icon name="UserRoundPlus" size={15}/>]
+ ]
+ return <div className="chips">{fields.map(([name,field,label,choices,mark])=>{
+  const value=ticket[field]
+  const owner=name==="owner"
+  return <Menu key={name} doId={"field:"+name} className={"chip "+name} label={label+" · "+(value||"Unassigned")} items={<>
+    <h5>{label}</h5>{choices.map((s,n)=><Option key={s} doId={`set:${name}:${n}`} mark={mark(s,false)} picked={s===value} onClick={()=>change(field,s)}>{owner&&s===profile?"Assign to me":s||"Unassigned"}</Option>)}
+    {owner&&<Option doId="assignOther" mark={<Icon name="Plus"/>} onClick={()=>show(<Assign change={change}/>)}>Other technician</Option>}
+   </>}>
+   {mark(value,true)}{owner?<span>{value||"Unassigned"}</span>:value}<Icon name="ChevronDown" size={13}/>
+  </Menu>
+ })}</div>
+}
+
+function TriageDetails(){
+ const {ticket:t,run,saveTicket,profile,dismiss,busy}=useDesk()
+ async function refresh(){
+  const updated=await api(`/api/tickets/${t.id}/retriage`,{method:"POST",body:{author:profile}})
+  saveTicket(updated,"Triage refreshed")
+ }
+ return <Modal title="Triage details">
+ <div className="triText"><small className="badge">{t.triageSource==="openai"?"Remote triage":"Local triage"}</small>
+ <h3>Summary</h3><p>{t.summary||t.description}</p><h3>Current routing</h3>
+ <p><Category value={t.category}/> {t.category} &nbsp; <Priority value={t.priority}/> {t.priority} priority</p>
+ <h3>Next step</h3><p>{t.suggestedAction||playbook[t.category]?.[0]||playbook.Other[0]}</p>
+ <p className="hint">Running triage again updates the summary, next step, category and priority. Your replies and notes stay in place.</p>
+ </div><footer><Button className="secondary" doId="close" disabled={busy} onClick={dismiss}>Done</Button>
+ <Button className="primary" icon="RefreshCw" size={15} doId="rerun" disabled={busy} onClick={()=>run(refresh)}>{busy?"Updating…":"Run triage again"}</Button></footer></Modal>
+}
+
+function Triage({editor}){
+ const {ticket:t,articles,show}=useDesk()
+ const [fold,setFold]=useState(false)
+ function related(){
+  const candidates=articles.filter(a=>a.category===t.category)
+  const keywords=new Set(t.title.toLowerCase().split(/\W+/).filter(word=>word.length>=3))
+  const score=a=>a.title.toLowerCase().split(/\W+/).filter(word=>keywords.has(word)).length
+  const guide=candidates.sort((a,b)=>score(b)-score(a))[0]
+  show(<Guide id={guide?.id} category={t.category} insert={text=>editor.write("note",text)}/>)
+ }
+ return <section className={"triage "+(fold?"folded":"")}><div className="cuehead"><Icon name="ListChecks" size={19}/><b>Suggested next step</b><div className="grow"/>
+ <IB doId="why" label="How this suggestion was made" icon="Info" size={15} onClick={()=>show(<TriageDetails/>)}/>
+ <IB doId="fold" label={fold?"Expand triage":"Collapse triage"} icon={fold?"ChevronDown":"ChevronUp"} aria-expanded={!fold} onClick={()=>setFold(!fold)}/></div>
+ {!fold&&<><div className="cuecopy"><p>{t.suggestedAction||playbook[t.category]?.[0]||playbook.Other[0]}</p></div>
+ <div className="cueactions"><Button doId="draft" className="draft" icon="SquarePen" size={15} onClick={editor.suggest}>Draft reply</Button>
+ <Button doId="related" label="Open related guide" className="guide" icon="BookOpen" size={15} onClick={related}>Related guide<Icon name="ArrowUpRight" size={13}/></Button></div></>}
+ </section>
+}
+
+function Formatted({text}){
+ // Keep untrusted text as React text nodes. Only the two editor styles are supported.
+ return text.split(/(\*\*[^*\n]+\*\*|_[^_\n]+_)/g).map((part,i)=>{
+  if(i%2===0)return part
+  return part.startsWith("**")?<b key={i}>{part.slice(2,-2)}</b>:<i key={i}>{part.slice(1,-1)}</i>
+ })
+}
+function Message({author,type,createdAt,body}){
+ const note=type==="note"
+ return <div className={"msg "+(note?"note":"")}><Avatar name={author} size={36}/><div>
+ <div className="by"><b>{author}</b>{note?<small><Icon name="LockKeyhole" size={12}/> Internal note</small>:type==="reply"&&<small>Reply</small>}<Time value={createdAt} full/></div>
+ <p>{type==="request"?body:<Formatted text={body}/>}</p></div></div>
+}
+function activityLabel(e,t){
+ switch(e.type){
+ case "note":return e.author+" added a team note"
+ case "reply":return e.author+" replied to "+t.requester
+ case "created":return "Ticket opened by "+t.requester
+ case "triage":return "Triage refreshed by "+e.author
+ case "status":case "category":case "assignment":case "priority":return e.body.replace(/\.$/,"")+" by "+e.author
+ default:return e.body
+ }
+}
+function History({ticket}){
+ return <div className="history">{[...ticket.activities].reverse().map(e=><div key={e.id}>
+ <Icon name={e.type==="note"?"LockKeyhole":e.type==="reply"?"Reply":"CircleDot"} size={16}/>
+ <p>{activityLabel(e,ticket)}</p><Time value={e.createdAt} full/></div>)}</div>
+}
+
+function Header({change,resolve}){
+ const {ticket:t,view,list,profile,navigate,openTicket,show,mark,shortcuts,notify,refresh}=useDesk()
+ const i=list.indexOf(t),resolved=t.status==="Resolved",read=wasRead(t,profile)
+ async function copy(){
+  const link=location.href.split("#")[0]+"#ticket/"+t.id
+  try{await navigator.clipboard.writeText(link);notify("Link copied")}
+  catch{show(<Modal title="Copy ticket link"><input aria-label="Ticket link" readOnly value={link} onFocus={e=>e.target.select()}/></Modal>)}
+ }
+ return <header className="topbar"><IB doId="back" label="Back to tickets" icon="ChevronLeft" size={22} className="back" onClick={()=>navigate({...view,detail:false})}/><strong className="ticketno"><span>Ticket </span>#{t.id}</strong>
+ <IB doId="copy" label="Copy ticket link" icon="Link2" onClick={copy}/><span className="grow"/>
+ <IB doId="previous" label="Previous ticket" icon="ChevronUp" size={18} className="stepper" disabled={i===0} onClick={()=>openTicket(list[i-1])}/>
+ <IB doId="next" label="Next ticket" icon="ChevronDown" size={18} className="stepper" disabled={i===list.length-1} onClick={()=>openTicket(list[i+1])}/>
+ <span className="sep"/><Menu doId="extra" className="ib" label="More ticket actions" icon="Ellipsis" size={20} align="right" items={<>
+ <Option doId="take" icon="UserRoundCheck" onClick={()=>change("assignedTo",profile)}>Assign to me</Option>
+ <Option doId="read" icon="Mail" onClick={()=>{mark(t,!read);notify(read?"Marked unread":"Marked read")}}>{read?"Mark unread":"Mark read"}</Option>
+ <Option doId="why" icon="ListChecks" onClick={()=>show(<TriageDetails/>)}>Review triage</Option>
+ <Option doId="refresh" icon="RefreshCw" onClick={refresh}>Refresh inbox</Option>
+ <Option doId="keys" icon="Keyboard" onClick={shortcuts}>Shortcuts</Option>
+ </>}/>
+ <Button doId="resolve" className="resolve" label={resolved?"Reopen ticket":"Resolve ticket"} icon={resolved?"RotateCcw":"Check"} onClick={resolve}>{resolved?"Reopen":"Resolve"}</Button></header>
+}
+
+export default function TicketWorkspace(){
+ const {ticket:t,run,profile,saveTicket,navOpen}=useDesk()
+ const [history,setHistory]=useState(false)
+ const pane=useRef()
+ function conversation(end=false){
+  setHistory(false)
+  if(end)requestAnimationFrame(()=>{if(pane.current)pane.current.scrollTop=pane.current.scrollHeight})
+ }
+ const editor=useComposer(conversation)
+ function change(field,value){
+  run(async()=>{
+   const updated=await api("/api/tickets/"+t.id,{method:"PATCH",body:{[field]:value,author:profile}})
+   editor.setStatus("")
+   saveTicket(updated,field==="assignedTo"?value?"Assigned to "+value:"Removed assignee":(field[0].toUpperCase()+field.slice(1))+" changed to "+value)
+  })
+ }
+ const resolve=()=>change("status",t.status==="Resolved"?"In Progress":"Resolved")
+ return <main className="detail" aria-label={"Ticket #"+t.id} inert={navOpen}>
+ <Header change={change} resolve={resolve}/>
+ <div className="inner"><div className="pane" ref={pane}><div className="tickethead"><h1>{t.title}</h1><Controls change={change}/></div>
+ <div className="tabs">
+ <Button doId="thread" className={!history?"chosen":""} aria-pressed={!history} onClick={()=>{setHistory(false);pane.current.scrollTop=0}}>Conversation</Button>
+ <Button doId="history" className={history?"chosen":""} aria-pressed={history} onClick={()=>{setHistory(true);pane.current.scrollTop=0}}>Activity</Button></div>
+ <div className="thread">{history?<History ticket={t}/>:<>
+ <Message author={t.requester} body={t.description} createdAt={t.createdAt} type="request"/>
+ <Triage editor={editor}/>
+ {t.activities.filter(e=>e.type==="reply"||e.type==="note").map(e=><Message key={e.id} {...e}/>)}
+ </>}</div></div>
+ <div className="dock"><Composer resolve={resolve} editor={editor}/></div></div></main>
 }

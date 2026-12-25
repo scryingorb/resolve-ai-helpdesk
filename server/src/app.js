@@ -67,14 +67,49 @@ export function createApp({ prisma, triageTicket = defaultTriage }) {
     const ticket = await prisma.ticket.create({ data: {
       requester, title, description, category: triage.category, priority: triage.priority,
       summary: triage.summary, suggestedAction: triage.suggestedAction, aiConfidence: triage.confidence, triageSource: triage.source,
-      activities: { create: { type: "created", body: `Ticket created with ${triage.source === "openai" ? "OpenAI" : "local fallback"} triage.`, author: requester } },
+      activities: { create: { type: "created", body: "Ticket opened.", author: requester } },
     }, include: includeActivity });
     response.status(201).json(ticket);
   });
+  // Every state transition goes through this transaction, including the
+  // optional routing changes attached to a reply.
+  async function persistTicket(id, author, changes, comment = null) {
+    return prisma.$transaction(async (db) => {
+      const existing = await db.ticket.findUnique({ where: { id } });
+      if (!existing) throw new RequestError(404, "Ticket not found.");
+      const events = [];
+      const data = {};
+      if (comment) {
+        if (existing.status === "Resolved") {
+          throw new RequestError(409, "This ticket is resolved. Reopen it before adding a message.");
+        }
+        events.push({ type: comment.type, body: comment.body, author });
+        if (comment.type === "reply") {
+          if (comment.takeOwnership && !existing.assignedTo) changes.assignedTo = author;
+          if (comment.nextStatus) changes.status = comment.nextStatus;
+          else if (existing.status === "New") changes.status = "In Progress";
+        }
+      }
+      for (const [field, value] of Object.entries(changes)) {
+        if (existing[field] === value) continue;
+        data[field] = value;
+        if (field === "status") data.resolvedAt = value === "Resolved" ? new Date() : null;
+        if (field === "assignedTo") {
+          events.push({ type: "assignment", body: value ? "Assigned to " + value + "." : "Ticket unassigned.", author });
+        } else {
+          const label = { priority: "Priority", status: "Status", category: "Category" }[field];
+          events.push({ type: field, body: label + " changed from " + existing[field] + " to " + value + ".", author });
+        }
+      }
+      if (!events.length) return db.ticket.findUnique({ where: { id }, include: includeActivity });
+      return db.ticket.update({
+        where: { id }, data: { ...data, updatedAt: new Date(), activities: { create: events } }, include: includeActivity,
+      });
+    });
+  }
   async function updateTicket(request, response) {
     const id = ticketId(request.params.id);
     const body = request.body || {};
-    const author = actor(body);
     const changes = {};
     if (body.status !== undefined) {
       const status = normalizeStatus(body.status);
@@ -85,26 +120,13 @@ export function createApp({ prisma, triageTicket = defaultTriage }) {
       if (!priorities.includes(body.priority)) throw new RequestError(400, "Invalid ticket priority.");
       changes.priority = body.priority;
     }
+    if (body.category !== undefined) {
+      if (!categories.includes(body.category)) throw new RequestError(400, "Invalid ticket category.");
+      changes.category = body.category;
+    }
     if (body.assignedTo !== undefined) changes.assignedTo = text(body.assignedTo, "Assigned technician", 0, 80);
-    if (!Object.keys(changes).length) throw new RequestError(400, "Include a status, priority, or assigned technician.");
-    const ticket = await prisma.$transaction(async (db) => {
-      const existing = await db.ticket.findUnique({ where: { id } });
-      if (!existing) throw new RequestError(404, "Ticket not found.");
-      const events = [];
-      const data = {};
-      for (const [field, value] of Object.entries(changes)) {
-        if (existing[field] === value) continue;
-        data[field] = value;
-        if (field === "status") {
-          data.resolvedAt = value === "Resolved" ? new Date() : null;
-          events.push({ type: "status", body: `Status changed from ${existing.status} to ${value}.`, author });
-        } else if (field === "assignedTo") events.push({ type: "assignment", body: value ? `Assigned to ${value}.` : "Ticket unassigned.", author });
-        else events.push({ type: "priority", body: `Priority changed from ${existing.priority} to ${value}.`, author });
-      }
-      if (!events.length) return db.ticket.findUnique({ where: { id }, include: includeActivity });
-      return db.ticket.update({ where: { id }, data: { ...data, activities: { create: events } }, include: includeActivity });
-    });
-    response.json(ticket);
+    if (!Object.keys(changes).length) throw new RequestError(400, "Choose a status, priority, category or technician.");
+    response.json(await persistTicket(id, actor(body), changes));
   }
   app.patch("/api/tickets/:id", updateTicket);
   app.patch("/api/tickets/:id/status", (request, response) => {
@@ -116,9 +138,18 @@ export function createApp({ prisma, triageTicket = defaultTriage }) {
     const body = request.body || {};
     const type = body.type || "reply";
     if (!["reply", "note"].includes(type)) throw new RequestError(400, "Choose a reply or a team note.");
-    const ticket = await prisma.ticket.update({ where: { id }, data: {
-      updatedAt: new Date(), activities: { create: { type, body: text(body.body, "Comment", 1, 5000), author: actor(body) } },
-    }, include: includeActivity });
+    if (body.nextStatus !== undefined && !["Waiting", "Resolved"].includes(body.nextStatus)) {
+      throw new RequestError(400, "Invalid follow-up status.");
+    }
+    if (body.takeOwnership !== undefined && typeof body.takeOwnership !== "boolean") {
+      throw new RequestError(400, "Invalid ownership selection.");
+    }
+    if (type === "note" && (body.nextStatus || body.takeOwnership)) {
+      throw new RequestError(400, "Internal notes cannot change status or ownership.");
+    }
+    const ticket = await persistTicket(id, actor(body), {}, {
+      type, body: text(body.body, "Comment", 1, 5000), nextStatus: body.nextStatus, takeOwnership: body.takeOwnership,
+    });
     response.status(201).json(ticket);
   });
   app.post("/api/tickets/:id/retriage", async (request, response) => {
@@ -130,12 +161,28 @@ export function createApp({ prisma, triageTicket = defaultTriage }) {
     const ticket = await prisma.ticket.update({ where: { id }, data: {
       category: triage.category, priority: triage.priority, summary: triage.summary,
       suggestedAction: triage.suggestedAction, aiConfidence: triage.confidence, triageSource: triage.source,
-      activities: { create: { type: "triage", body: `Triage refreshed using ${triage.source === "openai" ? "OpenAI" : "local fallback"}. Priority: ${triage.priority}.`, author } },
+      activities: { create: { type: "triage", body: "Triage refreshed. Priority is " + triage.priority + ".", author } },
     }, include: includeActivity });
     response.json(ticket);
   });
-  app.get("/api/articles", async (_request, response) => {
-    response.json((await prisma.knowledgeArticle.findMany({ orderBy: [{ createdAt: "desc" }, { id: "asc" }] })).map(articleResponse));
+  function readerKey(request) {
+    const reader = request.get("X-Resolve-Reader");
+    if (!reader) return null;
+    if (!/^[a-zA-Z0-9-]{16,64}$/.test(reader)) throw new RequestError(400, "Invalid reader identifier.");
+    return "helpful:" + reader + ":";
+  }
+  app.get("/api/articles", async (request, response) => {
+    const prefix = readerKey(request);
+    const articles = await prisma.knowledgeArticle.findMany({ orderBy: [{ createdAt: "desc" }, { id: "asc" }] });
+    if (!prefix) return response.json(articles.map(articleResponse));
+    const votes = await prisma.appMetadata.findMany({ where: { key: { startsWith: prefix } }, select: { key: true } });
+    const voted = new Set(votes.map(({ key }) => key.slice(prefix.length)));
+    response.json(articles.map(a => ({ ...articleResponse(a), voted: voted.has(a.id) })));
+  });
+  app.patch("/api/articles/:id", async (request, response) => {
+    const data = articleInput(request.body || {});
+    const article = await prisma.knowledgeArticle.update({ where: { id: request.params.id }, data });
+    response.json(articleResponse(article));
   });
   app.post("/api/articles", async (request, response) => {
     response.status(201).json(articleResponse(await prisma.knowledgeArticle.create({ data: articleInput(request.body || {}) })));
@@ -153,8 +200,28 @@ export function createApp({ prisma, triageTicket = defaultTriage }) {
     const article = await prisma.knowledgeArticle.update({ where: { id: request.params.id }, data: { helpfulCount: { increment: 1 } } });
     response.json(articleResponse(article));
   });
+  // A browser can reverse its own helpful vote. Keep the legacy increment endpoint above.
+  app.put("/api/articles/:id/helpful", async (request, response) => {
+    const prefix = readerKey(request);
+    const voted = request.body?.helpful;
+    if (!prefix || typeof voted !== "boolean") throw new RequestError(400, "Choose a helpful vote and a reader.");
+    const id = request.params.id;
+    const key = prefix + id;
+    const article = await prisma.$transaction(async (db) => {
+      const current = await db.knowledgeArticle.findUniqueOrThrow({ where: { id } });
+      const previous = await db.appMetadata.findUnique({ where: { key } });
+      if (Boolean(previous) === voted) return current;
+      if (voted) await db.appMetadata.create({ data: { key, value: id } });
+      else await db.appMetadata.delete({ where: { key } });
+      return db.knowledgeArticle.update({ where: { id }, data: { helpfulCount: { increment: voted ? 1 : -1 } } });
+    });
+    response.json({ ...articleResponse(article), voted });
+  });
   app.delete("/api/articles/:id", async (request, response) => {
-    await prisma.knowledgeArticle.delete({ where: { id: request.params.id } });
+    await prisma.$transaction([
+      prisma.knowledgeArticle.delete({ where: { id: request.params.id } }),
+      prisma.appMetadata.deleteMany({ where: { key: { startsWith: "helpful:" }, value: request.params.id } }),
+    ]);
     response.status(204).end();
   });
   app.use((_request, response) => response.status(404).json({ error: "That Resolve route does not exist." }));

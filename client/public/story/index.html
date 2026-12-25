@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow">
+<meta name="theme-color" content="#3044f7">
+<title>Resolve — A help desk for IT teams · William Stinson</title>
+<meta name="description" content="A product design case study about ticket triage, writing a reply and handing off a support request.">
+<link rel="icon" href="../assets/resolve.svg">
+<link rel="stylesheet" href="study.css">
+<script>if(new URLSearchParams(location.search).has('export'))document.documentElement.classList.add('export')</script>
+</head><body>
+<svg aria-hidden="true" style="display:none"><defs>
+<symbol id="arrow" viewBox="0 0 24 24"><path d="M5 19 19 5M5 5H19V19"/></symbol>
+<symbol id="cursor" viewBox="0 0 40 42"><path d="M3.7 3.6 35 21.4 21.6 24.2 15 36Z" fill="#141828" stroke="white" stroke-width="2.5" stroke-linejoin="round"/></symbol>
+<symbol id="lock" viewBox="0 0 24 24"><rect x="4" y="10" width="16" height="11" rx="2.5"/><path d="M7.5 10V7a4.5 4.5 0 0 1 9 0v3"/></symbol>
+<symbol id="reply" viewBox="0 0 24 24"><path d="m9 4-6 6 6 6M4 10h10a7 7 0 0 1 7 7v3"/></symbol>
+<symbol id="check" viewBox="0 0 24 24"><path d="m4 13 5 5L20 6"/></symbol>
+<symbol id="signal" viewBox="0 0 86 20"><path stroke="currentColor" stroke-width="4" d="M3 16v-3m6 3V9m6 7V6m6 10V3M30 7q9-9 18 0M33 11q6-6 12 0M37 15q2-2 4 0"/><rect x="58" y="3" width="24" height="14" rx="4" stroke="currentColor"/><rect x="60" y="5" width="20" height="10" rx="2" fill="currentColor"/><path stroke="currentColor" stroke-width="2.5" d="M85 8v4"/></symbol>
+</defs></svg>
+<nav class="utility" aria-label="Case study">
+ <a class="home" href="#intro"><img alt="" width="28" src="../assets/resolve.svg"><b>Resolve</b><span>Design story</span></a>
+ <div class="tools">
+ <button id="pause" aria-label="Pause animations">Pause motion</button>
+ <button id="screens">Screens <span>13</span></button>
+ <a href="../" class="open">Open inbox</a></div>
+ <div class="progress"></div>
+</nav>
+<main id="study">
+<section id="intro" class="hero azure" data-board="01-Resolve">
+ <img class="paper" src="../assets/paper.svg" alt="">
+ <div class="cap"><span>Product design &nbsp; / &nbsp; IT support</span><span>William Stinson &nbsp; / &nbsp; 2026</span></div>
+ <h1 class="word"><img src="../assets/resolve.svg" alt="">Resolve</h1>
+ <p class="tag">An IT help desk built around the conversation.</p>
+ <button class="window lead" data-view="draft"><img src="views/draft.webp" width="2160" height="1320" alt="Ticket 1048 in the Resolve inbox with a drafted reply to Maya Chen"></button>
+</section>
+<section class="origin" data-board="02-Original">
+ <div class="cap"><span>01 &nbsp; / &nbsp; Design brief</span><span>Resolve &nbsp; · &nbsp; Web app</span></div>
+ <div class="two">
+  <div class="left"><h2>The request<br>couldn’t <em>wait.</em></h2>
+   <p>In my original help desk, a technician opened a ticket and saw four counts, an alert and a form before the requester’s message.</p>
+   <p>I used a recurring VPN problem from the project to rethink that order. With a call coming up, what does Maya need from support first?</p>
+   <dl class="scope"><dt>My role</dt><dd>Product designer &amp; prototyper</dd><dt>Scope</dt><dd>UX audit, interface design,<br>responsive prototype</dd></dl>
+  </div>
+  <figure><div class="cap mini"><span>Original interface</span><span>Desktop</span></div>
+   <button data-view="before" class="window old"><img src="views/before.webp" alt="The original Resolve command center. The active request appears below a large status and assignment form." width="1440" height="1255"></button>
+   <figcaption>Original build from my Resolve repository.</figcaption>
+  </figure>
+ </div>
+</section>
+<section class="inbox wash" data-board="03-Inbox">
+ <div class="cap"><span>02 &nbsp; / &nbsp; Information architecture</span><span>Inbox &nbsp; · &nbsp; Desktop</span></div>
+ <h2>Start with the request.</h2>
+ <button class="window" data-view="home"><img src="views/home.webp" alt="The redesigned workspace shows ticket views, the queue, and the active conversation side by side." width="2160" height="1320"></button>
+ <ol class="three"><li><b>Choose a queue</b><p>I moved counts into the sidebar. Each number now opens the tickets it counts.</p></li><li><b>Scan the subject</b><p>Names and subjects lead each row. Bars show priority beside the ticket number.</p></li><li><b>Read and respond</b><p>I kept routing controls in a single row above the message and pinned the editor below it.</p></li></ol>
+</section>
+<section class="assist ink" data-board="04-Draft" data-motion="draft">
+ <div class="cap"><span>03 &nbsp; / &nbsp; Assisted triage</span><span>Ticket &nbsp; #1048</span></div>
+ <div class="two"><div class="left">
+ <h2>Who writes<br>the reply?</h2>
+ <p>Maya already restarted her laptop and router. Asking her to repeat those steps would waste time before her call.</p>
+ <p>Resolve suggests a question about the last disconnect. The technician can edit the draft to acknowledge her deadline before sending it.</p>
+ <div class="trace"><span></span><b>Sample triage</b><small>New tickets use local rules in this prototype.</small></div>
+ </div>
+ <button class="window demo pane" data-view="draft" data-motion-target="draft">
+ <img src="views/pane-edited.webp" width="1248" height="1320" alt="Resolve suggests a follow-up question. The technician can edit the reply before sending it.">
+ <i class="pointer"><svg><use href="#cursor"/></svg></i>
+ </button></div>
+</section>
+<section class="audience" data-board="05-Recipients" data-motion="privacy">
+ <div class="cap"><span>04 &nbsp; / &nbsp; Conversation design</span><span>Reply &nbsp; + &nbsp; Internal note</span></div>
+ <h2>One ticket, two audiences.</h2>
+ <div class="stage">
+ <img class="paper" src="../assets/ribbon.svg" alt="">
+ <button class="window demo composer" data-motion-target="privacy" data-view="note"><img src="views/box-note.webp" width="1197" height="369" alt="The editor switches between a blue reply for Maya and an amber, locked note for the team."><i class="pointer"><svg><use href="#cursor"/></svg></i></button>
+ </div>
+ <div class="pair">
+ <div><h3><svg><use href="#reply"/></svg>Reply to Maya</h3><p>The blue send button belongs to the reply. Switching back restores the text the technician wrote for Maya.</p></div>
+ <div><h3><svg><use href="#lock"/></svg>Leave a team note</h3><p>The editor changes color, names the audience and replaces Send reply with Add note. Each draft is saved separately.</p></div></div>
+</section>
+<section class="handoff" data-board="06-Activity">
+ <div class="cap"><span>05 &nbsp; / &nbsp; Handoff</span><span>Conversation &nbsp; + &nbsp; Activity</span></div>
+ <div class="two">
+ <div class="left"><h2>Where did<br>we <em>leave off?</em></h2>
+ <p>When Casey sends a question and chooses <strong>Send and wait</strong>, the ticket moves to Waiting. A teammate can see why it stopped moving.</p>
+ <p>I put changes of owner and status in Activity so they don’t break up the conversation.</p></div>
+ <div class="stack">
+ <button class="window" data-view="activity"><img src="views/history.webp" width="1248" height="933" alt="Activity lists the change to Waiting, Casey’s reply and team note, and the original ticket assignment."></button>
+ <button class="window" data-view="waiting"><img src="views/exchange.webp" width="1233" height="354" alt="Casey’s internal note and public reply remain visibly distinct in the conversation."></button>
+ </div></div>
+</section>
+<section class="library wash" data-board="07-Workspace">
+ <div class="cap"><span>06 &nbsp; / &nbsp; Team workspace</span><span>Knowledge base &nbsp; + &nbsp; Reports</span></div>
+ <div class="two">
+ <button class="window" data-view="library"><img src="views/articles.webp" alt="Searchable knowledge base with step-by-step support articles by category." width="1809" height="921"></button>
+ <div><div class="sub">Knowledge base</div><h2>Reuse a fix.</h2><p>A technician can search the library or open a related guide directly from a ticket. Its steps can go straight into a team note.</p></div>
+ </div>
+ <div class="two">
+ <div><div class="sub">Reports</div><h2>See the load.</h2><p>The original counts still matter when someone is assigning work. I grouped them here with a breakdown by category. Selecting a category opens its queue.</p></div>
+ <button class="window" data-view="reports"><img src="views/overview.webp" alt="Workload overview with sample ticket counts, status distribution, and open tickets by category." width="1809" height="987"></button>
+ </div>
+</section>
+<section class="mobile azure" data-board="08-Mobile">
+ <img class="paper" src="../assets/paper.svg" alt="">
+ <div class="cap"><span>07 &nbsp; / &nbsp; Responsive design</span><span>Inbox &nbsp; · &nbsp; Mobile</span></div>
+ <div class="two"><h2>One ticket<br>at a time.</h2>
+ <p>On a phone, opening a ticket replaces the queue. The reply stays in reach while the conversation scrolls. A guide opens over the same ticket.</p></div>
+ <div class="phones">
+ <button data-view="phone-list" class="phone"><span class="phonebar">9:41<i></i><svg><use href="#signal"/></svg></span><img src="views/phone-list.webp" alt="Mobile ticket list" width="780" height="1688"><span class="chin"></span></button>
+ <button data-view="phone-ticket" class="phone"><span class="phonebar">9:41<i></i><svg><use href="#signal"/></svg></span><img src="views/phone-ticket.webp" alt="Mobile ticket detail with Maya’s message, triage suggestion, and reply editor" width="780" height="1688"><span class="chin"></span></button>
+ <button data-view="phone-guide" class="phone scrim"><span class="phonebar">9:41<i></i><svg><use href="#signal"/></svg></span><img src="views/phone-guide.webp" alt="Mobile guide for a dropped VPN connection" width="780" height="1688"><span class="chin"></span></button>
+ </div>
+</section>
+<section class="system" data-board="09-Visual-System">
+ <div class="cap"><span>08 &nbsp; / &nbsp; Visual system</span><span>Geist &nbsp; · &nbsp; Interface type</span></div>
+ <div class="two"><h2>Color has<br>a second cue.</h2>
+ <p>I paired status colors with shapes and priority colors with a rising set of bars. A paused ticket and an urgent one should look different even in grayscale.</p></div>
+ <div class="spec">
+ <div class="type"><div>Ag<span>→</span></div><div class="sub">Geist &nbsp; / &nbsp; Variable</div><p>ABCDEFGHIJKLMNOPQRSTUVWXYZ<br>abcdefghijklmnopqrstuvwxyz<br>0123456789 &amp; # ? ! + %</p></div>
+ <div class="tokens">
+ <div class="sub">Ticket status</div>
+ <div class="tokenrow"><span><i class="state new"></i>New</span><span><i class="state prog"></i>In Progress</span><span><i class="state wait"></i>Waiting</span><span><i class="state done"><svg><use href="#check"/></svg></i>Resolved</span></div>
+ <div class="sub">Priority</div>
+ <div class="tokenrow"><span><i class="bars low"><b></b><b></b><b></b></i>Low</span><span><i class="bars medium"><b></b><b></b><b></b></i>Medium</span><span><i class="bars high"><b></b><b></b><b></b></i>High</span><span><i class="bars critical">!</i>Critical</span></div>
+ </div></div>
+ <div class="palette"><div>Action<span>#3044F7</span></div><div>Ink<span>#161C2E</span></div><div>Selection<span>#E5EAFF</span></div><div>Team note<span>#FFFBEF</span></div><div>Resolved<span>#0CA77B</span></div></div>
+</section>
+<section class="review ink" data-board="10-Review">
+ <div class="cap"><span>09 &nbsp; / &nbsp; Feedback &amp; reviews</span><span>Prototype walkthrough</span></div>
+ <h2>What held up in testing?</h2>
+ <p>I walked through the VPN scenario and checked the prototype at 13 viewport sizes. I checked for draft mix-ups and lost context during a handoff.</p>
+ <dl class="findings">
+ <div><dt>Can a note end up in a reply?</dt><dd>I switched modes and opened another ticket. Returning to Maya’s request restored each draft in its own editor.</dd></div>
+ <div><dt>Can I undo a resolution?</dt><dd>I resolved the ticket, reloaded the page and reopened it. The conversation stayed intact and the ticket returned to the active queue.</dd></div>
+ <div><dt>What changed after review?</dt><dd>At 1280 × 720, the profile slipped below the screen and the priority bars looked like a single line. I tightened the sidebar spacing and restored the gaps between bars.</dd></div>
+ <div><dt>What would I test next?</dt><dd>I’d ask a technician to take over a waiting ticket and explain the next step. I’d watch whether they find Activity without a prompt.</dd></div>
+ </dl>
+ <div class="signoff"><img class="paper" src="../assets/paper.svg" alt=""><div class="word"><img src="../assets/resolve.svg" alt="">Resolve</div><span>Designed by William Stinson</span></div>
+</section>
+</main>
+<footer><b>Explore Resolve</b><p>Return to your workspace to review tickets, add team notes and record replies. Your changes are saved to the connected help desk.</p><a class="open" href="../">Open inbox</a><a href="#intro">Back to top</a></footer>
+<dialog id="viewer" aria-labelledby="shotname"><header><strong id="shotname">Screens</strong><div><button aria-label="Previous screen" id="prev">←</button><button aria-label="Next screen" id="next">→</button><button id="zoom">Zoom in</button><button aria-label="Close viewer" id="exit">×</button></div></header><div class="imagearea"><img alt="" id="lightbox"></div></dialog>
+<div id="cover" hidden><img class="paper" src="../assets/paper.svg" alt=""><div class="word"><img src="../assets/resolve.svg" alt="">Resolve</div><p>IT help desk &nbsp; / &nbsp; UX &amp; UI design</p><div class="window"><img src="views/draft.webp" width="2160" height="1320" alt=""></div></div>
+<script src="study.js"></script>
+</body></html>
