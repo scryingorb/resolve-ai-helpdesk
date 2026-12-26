@@ -1,100 +1,98 @@
 # Resolve
 
-IT help desk with ticket workflows, persistent activity history, and AI-assisted triage using React, Express, and Prisma.
+**A support workspace for IT teams.**
 
-## Overview
+Resolve brings ticket queues, conversations, troubleshooting guides, and workload reports into one responsive interface. The redesigned workspace keeps a technician's next action visible without losing the context of a support request.
 
-Resolve is an AI-assisted IT help desk built with React/Vite, Express, Prisma, and SQLite.
-Employees submit tickets; technicians get a category, priority, summary, and recommended next action from OpenAI or local keyword triage.
+[View the case study](https://scryingorb.dev/resolve/) · [Try the interactive demo](https://scryingorb.dev/resolve/demo/) · [Design presentation](https://scryingorb.dev/resolve/presentation/)
 
-The first workflow upgrade adds assigned technicians, manual priority changes, New / In Progress / Waiting / Resolved states, replies, team notes, and a persistent activity history. Knowledge-base articles and helpful counts now live in the database and are shared across browsers connected to the same server.
+![Resolve's implemented desktop inbox, showing the navigation, ticket queue, selected conversation, suggested next step, and reply editor](https://scryingorb.dev/assets/resolve-home.webp)
 
-## Features
+## The workspace
 
-- Create tickets and receive category, priority, summary, and next-action suggestions.
-- Assign technicians and move tickets through four workflow states.
-- Record replies, team notes, and activity history.
-- Maintain shared knowledge-base articles and helpful counts.
-- Fall back to local triage when OpenAI is unavailable.
-- Preserve existing data through additive database setup and migration.
+| Area | What it does |
+| --- | --- |
+| **Inbox** | Search, sort, and filter tickets by status, category, priority, and assignment. |
+| **Ticket workspace** | Review a request, claim or assign it, update its details, and move it through New, In Progress, Waiting, or Resolved. |
+| **Conversation** | Compose customer replies or internal notes separately, keep unfinished drafts, and track changes in the activity timeline. |
+| **Knowledge base** | Search, create, edit, rate, and delete troubleshooting guides. Open a related guide without leaving the ticket. |
+| **Reports** | See current ticket counts, workload by technician, and categories or priorities that link back to the relevant queue. |
+| **Preferences** | Adjust local display settings and use the responsive desktop or mobile layout. |
 
-## UI Preview
+On a fresh installation, Resolve starts with 16 example tickets and six starter articles. Its development server stores tickets, articles, and history in SQLite; the public browser demo uses separate sample data and does not connect to your local database.
 
-Source-generated UI preview of the implemented empty-queue state, reconstructed from the UI markup and original styles. This is not an actual application screenshot; the application was not launched.
+## Design
 
-![Source-generated UI preview of Resolve command center](docs/screenshots/main-interface.png)
+The original interface placed summary counts and a submission form above the support request. The redesign prioritizes the queue and the selected conversation.
 
-## Technologies
+- A three-column desktop workspace makes the next action easier to find.
+- Distinct reply and internal-note states make intended visibility clear.
+- Status and priority use labels and visual indicators, not color alone.
+- The mobile layout keeps ticket detail and troubleshooting accessible.
 
-JavaScript, React, Vite, Node.js, Express, Prisma, SQLite, and the OpenAI API with local keyword fallback.
+![Resolve's implemented mobile ticket conversation](https://scryingorb.dev/assets/resolve-phone.webp)
 
-## Getting Started
+The complete design story includes the original interface, redesigned workflows, mobile views, visual system, and design walkthrough. See the [portfolio presentation](https://scryingorb.dev/resolve/presentation/) or open **Design story** inside the local application.
 
-Use Node.js 20.19+ on the 20.x line, or 22.12+.
-Open PowerShell in the project folder:
+## Technology
 
-```powershell
-npm.cmd ci
-npm.cmd run install:all
-npm.cmd run dev
+React · Vite · Node.js · Express · Prisma · SQLite
+
+## Run locally
+
+**Requirements:** Git and Node.js 22.12+ (or Node.js 20.19+ on the 20.x line).
+
+Clone the repository and open it in a terminal:
+
+```bash
+git clone https://github.com/scryingorb/resolve-ai-helpdesk.git
+cd resolve-ai-helpdesk
+npm ci
+npm run install:all
+npm run dev
 ```
 
-Open <http://localhost:5173>. The API runs on port 3001.
-`npm run dev` prepares the database automatically. A local database URL is supplied when no `.env` file is present. Port 5173 is fixed; stop another process using it before launching Resolve.
+On Windows PowerShell, use `npm.cmd` instead of `npm` if script execution is restricted.
 
-## Usage
+- **App:** http://127.0.0.1:5173
+- **API:** http://127.0.0.1:3001
 
-Open the local app, submit a ticket, then use the support workspace to review triage, assign a technician, change status, and add replies or notes. Knowledge-base edits are shared through the server database. Technician names are labels, not authenticated accounts.
+The first development startup generates the database client and prepares the local database. No external service or API key is required for the default ticket suggestions.
 
-## Update an existing installation
+### Configuration
 
-Stop Resolve with **Ctrl+C**, keep your existing `server/.env` and SQLite database, and update the source from the upgrade branch. Run the same commands above.
-The additive SQLite setup preserves existing ticket IDs, descriptions, requester names, priorities, and timestamps. Previous **Open** tickets become **New**. Existing tickets get one clearly labeled import event; older conversations and resolution timestamps are not fabricated.
+Optional server settings are documented in [server/.env.example](server/.env.example). Copy it to `server/.env` only if you need to customize the database, port, or remote suggestion provider. Keep the provider key blank for local-only behavior; enabling a remote provider can send ticket text to that provider. Never commit credentials or the local database. Restart after configuration changes.
 
-Browser-saved articles are imported automatically when you open the app at the same browser address used previously. The old browser copy is retained as a backup after a successful import. Personal display, compact-view, and alert preferences remain local to each browser until user accounts are added.
+### Updating an existing installation
 
-`npm.cmd run db:setup` can also be run separately. Repeating it preserves edits and keeps deleted starter articles deleted. Do not use database-reset or data-loss flags to perform this upgrade.
+Stop the app with **Ctrl+C**, back up the existing database, and preserve `server/.env` if present. Update the source to the latest `main` and run the installation/startup commands above.
 
-## Enable OpenAI triage
+Database setup is additive and repeatable. It preserves existing tickets, article edits, IDs, and timestamps; legacy Open tickets become New, with an explicitly labeled import event. Repeated setup does not re-add deleted starter articles. Previously browser-saved articles are imported when the app opens at its old browser address; the old copy is retained. Do not run reset or data-loss commands to upgrade.
 
-If `server/.env` does not exist, copy `server/.env.example` to `server/.env`. Keep an existing `.env` file.
-Add your API key on the server:
+## Verification
 
-```env
-DATABASE_URL="file:./dev.db"
-OPENAI_API_KEY="your_api_key_here"
-OPENAI_MODEL="gpt-4o-mini"
+```bash
+npm test
+npm run build
 ```
 
-Restart Resolve after changing the file. API keys stay on the server and must never be committed.
-With no key, Resolve uses local fallback. Failed or timed-out OpenAI requests fall back automatically.
-“OpenAI configured” indicates a key is present; it does not certify service availability.
+The 13 automated tests cover ticket creation and assignment, status transitions, atomic reply outcomes, separate comments, article editing and helpful votes, database upgrades, repeated setup, reconnect persistence, malformed requests, and provider failure fallback. Tests use disposable databases.
 
-## Validation
+## Project structure
 
-```powershell
-npm.cmd test
-npm.cmd run build
+```text
+client/           Responsive React workspace
+  src/            Inbox, ticket detail, composer, guides, reports
+  public/story/   Interactive design story and visual assets
+server/           Express API and application logic
+  prisma/         SQLite schema, additive setup and sample data
+  tests/          API and persistence tests
 ```
 
-Tests use disposable databases. They cover older four-ticket upgrades, repeated setup, assignment, status history, replies and notes, reopening, malformed requests, article import, feedback, deletion, and reconnect persistence.
+## Project scope
 
-See the [validation notes and screenshots](docs/phase1-validation.md).
+Resolve is a functional local prototype, not an enterprise-hosted ticketing service. Technician names are labels rather than authenticated accounts; enforced roles, private-note access controls, and external message delivery are not implemented. The workspace records replies and notes but does not send them to recipients. Keep the server on a trusted local network, do not expose it directly to the public internet, and use sample data for demonstrations.
 
-## Scope and limitations
+---
 
-This version is a local support workspace. Technician assignment and activity author names are text labels. Replies and team notes are saved in the workspace. Login, enforced user roles, private notes, and message delivery are planned for the next phase.
-
-## API routes
-
-- `GET /api/health`, `GET /api/ai/status`
-- `GET /api/tickets`, `GET /api/tickets/:id`, `POST /api/tickets`
-- `PATCH /api/tickets/:id` — assignment, priority, status
-- `PATCH /api/tickets/:id/status` — retained for older clients; accepts Open as New
-- `POST /api/tickets/:id/comments`, `POST /api/tickets/:id/retriage`
-- `GET /api/articles`, `POST /api/articles`, `POST /api/articles/import`
-- `POST /api/articles/:id/helpful`, `DELETE /api/articles/:id`
-
-## Project Status
-
-Functional prototype for a local support workspace. Authentication, enforced roles, private notes, and message delivery are not implemented. No packaged GitHub release is available.
+Designed and developed by [William Stinson](https://scryingorb.dev/).
